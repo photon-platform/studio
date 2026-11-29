@@ -33,13 +33,13 @@ PROFILE_PATH = STUDIO_PKG_DIR / "voice_profile.json"
 SAMPLE_RATE = 24000
 
 DOUBLE_PAUSE_RE = re.compile(
-    r"(?:<\s*pause\s*>\s*){2,}|<\s*long\s+pause\s*>", flags=re.I
+    r"(?:<\s*pause\s*>\s*){2,}|<\s*long\s+pause\s*>", flags=re.IGNORECASE
 )
-SINGLE_PAUSE_RE = re.compile(r"<\s*(?:short\s+)?pause\s*>", flags=re.I)
-BELL_SPLIT_RE = re.compile(r"\[(bell:[a-z_]+)\]", re.I)
-STYLE_SPLIT_RE = re.compile(r"\[style:([a-z_]+)\]", re.I)
-VOICE_TAG_RE = re.compile(r"\[voice:\s*([^\]]+)\]", re.I)
-SFX_RE = re.compile(r"\[sfx:([a-z0-9_]+)\]", flags=re.I)
+SINGLE_PAUSE_RE = re.compile(r"<\s*(?:short\s+)?pause\s*>", flags=re.IGNORECASE)
+BELL_SPLIT_RE = re.compile(r"\[(bell:[a-z_]+)\]", re.IGNORECASE)
+STYLE_SPLIT_RE = re.compile(r"\[style:([a-z_]+)\]", re.IGNORECASE)
+VOICE_TAG_RE = re.compile(r"\[voice:\s*([^\]]+)\]", re.IGNORECASE)
+SFX_RE = re.compile(r"\[sfx:([a-z0-9_]+)\]", flags=re.IGNORECASE)
 
 SFX_FREQS: dict[str, tuple[list[float], float, float]] = {
     "point": ([1046.5, 1567.98], 0.14, 0.10),
@@ -134,7 +134,7 @@ def extract_voice_cues(
 
 
 def apply_pronunciations(text: str, pronunciations: dict[str, str]) -> str:
-    text = re.sub(r"([.!?,;:])\s*<\s*(?:short\s+|long\s+)?pause\s*>", r"\1 ", text, flags=re.I)
+    text = re.sub(r"([.!?,;:])\s*<\s*(?:short\s+|long\s+)?pause\s*>", r"\1 ", text, flags=re.IGNORECASE)
     text = SINGLE_PAUSE_RE.sub(", ", text)
     text = re.sub(r"\s+", " ", text).strip()
     for src, dst in pronunciations.items():
@@ -206,7 +206,7 @@ def synth_pcm_cached(
 ) -> bytes:
     if cache_dir is not None:
         cache_dir.mkdir(parents=True, exist_ok=True)
-        key = hashlib.sha256(f"{model}|{voice_id}|{style}|{text}".encode("utf-8")).hexdigest()[:24]
+        key = hashlib.sha256(f"{model}|{voice_id}|{style}|{text}".encode()).hexdigest()[:24]
         cache_file = cache_dir / f"{key}.pcm"
         if cache_file.exists() and cache_file.stat().st_size > 0:
             return cache_file.read_bytes()
@@ -273,7 +273,7 @@ def parse_unified_script(script_path: Path) -> dict[str, Any]:
         if re.match(r"^===+\s*(.+?)\s*===+$", line):
             continue
 
-        bell_match = re.match(r"^\[bell:([^\]]+)\]\s*(.*)$", line, flags=re.I)
+        bell_match = re.match(r"^\[bell:([^\]]+)\]\s*(.*)$", line, flags=re.IGNORECASE)
         if bell_match:
             bell_name = bell_match.group(1).strip()
             rest = bell_match.group(2).strip()
@@ -281,7 +281,7 @@ def parse_unified_script(script_path: Path) -> dict[str, Any]:
             bells.append(current_bell)
             current_screen = None
             if rest:
-                style_m = re.match(r"^\[style:([^\]]+)\]\s*(.*)$", rest, flags=re.I)
+                style_m = re.match(r"^\[style:([^\]]+)\]\s*(.*)$", rest, flags=re.IGNORECASE)
                 if style_m:
                     current_bell.style = style_m.group(1).strip()
                     if style_m.group(2).strip():
@@ -290,14 +290,14 @@ def parse_unified_script(script_path: Path) -> dict[str, Any]:
                     current_bell.paragraphs.append(rest)
             continue
 
-        style_match = re.match(r"^\[style:([^\]]+)\]\s*(.*)$", line, flags=re.I)
+        style_match = re.match(r"^\[style:([^\]]+)\]\s*(.*)$", line, flags=re.IGNORECASE)
         if style_match and current_bell is not None:
             current_bell.style = style_match.group(1).strip()
             if style_match.group(2).strip():
                 current_bell.paragraphs.append(style_match.group(2).strip())
             continue
 
-        screen_match = re.match(r"^\[screen:([^\]]+)\]$", line, flags=re.I)
+        screen_match = re.match(r"^\[screen:([^\]]+)\]$", line, flags=re.IGNORECASE)
         if screen_match:
             if current_bell is None:
                 current_bell = BellBlock(bell="proposition")
@@ -348,8 +348,8 @@ def parse_unified_script(script_path: Path) -> dict[str, Any]:
 def _strip_screen_directives(script_text: str) -> str:
     """Extract only `[bell:...]`, `[style:...]`, `[voice:...]` tags and spoken `say:` lines."""
     if not (
-        re.search(r"^\s*\[screen\s*:", script_text, re.I | re.M)
-        or re.search(r"^\s*say\s*:", script_text, re.I | re.M)
+        re.search(r"^\s*\[screen\s*:", script_text, re.IGNORECASE | re.MULTILINE)
+        or re.search(r"^\s*say\s*:", script_text, re.IGNORECASE | re.MULTILINE)
     ):
         return script_text
     kept: list[str] = []
@@ -360,7 +360,7 @@ def _strip_screen_directives(script_text: str) -> str:
         if s.lower().startswith(("[bell:", "[style:", "[voice:")):
             kept.append(s)
             continue
-        m_say = re.match(r"^say\s*:\s*(.+)$", s, flags=re.I)
+        m_say = re.match(r"^say\s*:\s*(.+)$", s, flags=re.IGNORECASE)
         if m_say:
             kept.append(m_say.group(1).strip())
     return "\n".join(kept)
@@ -419,7 +419,7 @@ def parse_script_segments(
                 sub_p = sub_p.strip()
                 if not sub_p:
                     continue
-                v_only = re.match(r"^(\[voice:[^\]]+\])\s*(.*)$", sub_p, flags=re.I)
+                v_only = re.match(r"^(\[voice:[^\]]+\])\s*(.*)$", sub_p, flags=re.IGNORECASE)
                 if v_only:
                     active_voice_tag = v_only.group(1)
                     rem = v_only.group(2).strip()
@@ -441,8 +441,8 @@ def parse_structured_scr_segments(
 ) -> list[tuple[str | None, list[tuple[str, str]]]] | None:
     """Parse structured `.scr` scripts (`[screen: ...]`, `=== <section> ===`, `[review: ...]`) into timed phrase blocks."""
     if not (
-        re.search(r"^\s*\[screen\s*:", script_text, re.I | re.M)
-        or re.search(r"^\s*===+\s*.+?\s*===+\s*$", script_text, re.M)
+        re.search(r"^\s*\[screen\s*:", script_text, re.IGNORECASE | re.MULTILINE)
+        or re.search(r"^\s*===+\s*.+?\s*===+\s*$", script_text, re.MULTILINE)
     ):
         return None
 
@@ -509,7 +509,7 @@ def parse_structured_scr_segments(
             sections.append(cur_sec)
             cur_style_key = default_key
             continue
-        m_scr = re.match(r"^\[screen\s*:\s*(.+)\]$", line, flags=re.I)
+        m_scr = re.match(r"^\[screen\s*:\s*(.+)\]$", line, flags=re.IGNORECASE)
         if m_scr:
             _flush_scr()
             parts = [p.strip() for p in m_scr.group(1).split("|") if p.strip()]
@@ -538,7 +538,7 @@ def parse_structured_scr_segments(
                 "say_short": [],
             }
             continue
-        m_rev = re.match(r"^\[review\s*:\s*(.+)\]$", line, flags=re.I)
+        m_rev = re.match(r"^\[review\s*:\s*(.+)\]$", line, flags=re.IGNORECASE)
         if m_rev:
             _flush_scr()
             parts = [p.strip() for p in m_rev.group(1).split("|") if p.strip()]
@@ -555,7 +555,7 @@ def parse_structured_scr_segments(
                 dur = round(pace_val * 1.45 if r_i == len(core_sfx_phrases) - 1 else pace_val, 3)
                 sec["phrases"].append((f"HOLD:{dur}", c_sfx))
             continue
-        m_bell = re.match(r"^\[(bell:[a-z_]+)\]$", line, flags=re.I)
+        m_bell = re.match(r"^\[(bell:[a-z_]+)\]$", line, flags=re.IGNORECASE)
         if m_bell:
             _flush_scr()
             b_key = m_bell.group(1).lower()
@@ -570,7 +570,7 @@ def parse_structured_scr_segments(
             if cur_style_key not in styles:
                 cur_style_key = default_key
             continue
-        m_style = re.match(r"^\[style:([a-z_]+)\]$", line, flags=re.I)
+        m_style = re.match(r"^\[style:([a-z_]+)\]$", line, flags=re.IGNORECASE)
         if m_style:
             req = m_style.group(1).lower()
             if req in styles:
@@ -578,7 +578,7 @@ def parse_structured_scr_segments(
                 if cur_screen is not None:
                     cur_screen["style"] = styles[cur_style_key]
             continue
-        m_voice = re.match(r"^(\[voice:[^\]]+\])$", line, flags=re.I)
+        m_voice = re.match(r"^(\[voice:[^\]]+\])$", line, flags=re.IGNORECASE)
         if m_voice:
             cur_voice_tag = m_voice.group(1)
             if cur_screen is not None:
@@ -599,7 +599,7 @@ def parse_structured_scr_segments(
             elif kl in ("say_short", "say_9x16"):
                 cur_screen["say_short"].append(vl)
             continue
-        m_say = re.match(r"^say\s*:\s*(.+)$", line, flags=re.I)
+        m_say = re.match(r"^say\s*:\s*(.+)$", line, flags=re.IGNORECASE)
         if m_say:
             say_str = m_say.group(1).strip()
             if cur_voice_tag and "[voice:" not in say_str.lower():

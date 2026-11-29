@@ -13,20 +13,20 @@ Supports:
 from __future__ import annotations
 
 import argparse
-from datetime import datetime, timezone
-from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 import os
-from pathlib import Path
 import signal
-import subprocess
 import socket
+import subprocess
 import sys
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 import webbrowser
+from datetime import UTC, datetime
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
 
 _orig_getaddrinfo = socket.getaddrinfo
 _GOOGLE_DNS_FALLBACK = {
@@ -180,7 +180,7 @@ def _record_quota(endpoint: str, ok: bool = True, detail: str = "") -> None:
   """Record an API call and its official YouTube Data API v3 quota unit cost."""
   units = QUOTA_COSTS.get(endpoint, 1) if ok else 0
   evt = {
-      "ts": datetime.now(timezone.utc).isoformat(),
+      "ts": datetime.now(UTC).isoformat(),
       "pt_date": _pt_date_str(),
       "endpoint": endpoint,
       "units": units,
@@ -278,7 +278,7 @@ def run_oauth_flow(
 
   class _CallbackHandler(BaseHTTPRequestHandler):
 
-    def do_GET(self):  # noqa: N802
+    def do_GET(self):
       parsed = urllib.parse.urlparse(self.path)
       qs = urllib.parse.parse_qs(parsed.query)
       if "code" in qs:
@@ -303,7 +303,7 @@ def run_oauth_flow(
       self.end_headers()
       self.wfile.write(body.encode("utf-8"))
 
-    def log_message(self, format, *args):  # noqa: A002
+    def log_message(self, format, *args):
       return
 
   params = {
@@ -775,13 +775,11 @@ def upload_captions_srt(
   srt_bytes = srt_path.read_bytes()
 
   parts = [
-      f"--{boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n".encode("utf-8"),
+      f"--{boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n".encode(),
       snippet_json,
-      f"\r\n--{boundary}\r\nContent-Type: application/x-subrip; charset=UTF-8\r\n\r\n".encode(
-          "utf-8"
-      ),
+      f"\r\n--{boundary}\r\nContent-Type: application/x-subrip; charset=UTF-8\r\n\r\n".encode(),
       srt_bytes,
-      f"\r\n--{boundary}--\r\n".encode("utf-8"),
+      f"\r\n--{boundary}--\r\n".encode(),
   ]
   body = b"".join(parts)
 
@@ -1256,7 +1254,7 @@ def _ensure_variant_complete(
     if publish_at:
       upload_entry["publishAt"] = publish_at
     if privacy == "public" and not upload_entry.get("published_at"):
-      upload_entry["published_at"] = datetime.now(timezone.utc).isoformat()
+      upload_entry["published_at"] = datetime.now(UTC).isoformat()
     yt_json_path.write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
 
   if thumb_path and thumb_path.exists() and (not upload_entry.get("thumbnail_set") or force_thumb):
@@ -1282,7 +1280,7 @@ def _ensure_variant_complete(
       tags=tags,
       category_id=category_id,
   )
-  upload_entry["updated_at"] = datetime.now(timezone.utc).isoformat()
+  upload_entry["updated_at"] = datetime.now(UTC).isoformat()
   yt_json_path.write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
 
 
@@ -1351,9 +1349,9 @@ def process_proposition_dir(
         "url_fmt": "https://youtube.com/shorts/{vid}",
     })
 
-  print(f"\n======================================================================")
+  print("\n======================================================================")
   print(f"PROPOSITION {short_code} ({meta.get('g_id', '')}) — {prop_dir} [{inferred_chan}]")
-  print(f"======================================================================")
+  print("======================================================================")
 
   for v in variants:
     key = v["key"]
@@ -1519,7 +1517,7 @@ def process_proposition_dir(
     url = v["url_fmt"].format(vid=vid)
     print(f"  [OK] Video ID  : {vid} → {url}")
 
-    now_iso = datetime.now(timezone.utc).isoformat()
+    now_iso = datetime.now(UTC).isoformat()
 
     # If replacing an existing take, archive the old record in history first
     if existing_vid and replace_existing:
@@ -1770,9 +1768,9 @@ def check_and_publish_propositions(
       raise
 
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    print(f"\n==========================================================================================")
+    print("\n==========================================================================================")
     print(f"YOUTUBE CHECK & PUBLISH STATUS ({now_str})")
-    print(f"==========================================================================================")
+    print("==========================================================================================")
     print(f"{'Center':6s} {'Fmt':5s} {'Ver':4s} {'Video ID':12s} {'Upload':10s} {'Checks/HD':11s} {'Privacy':9s} {'TH':4s} {'CC':4s} {'PL':4s} {'URL'}")
     print(f"{'-'*6} {'-'*5} {'-'*4} {'-'*12} {'-'*10} {'-'*11} {'-'*9} {'-'*4} {'-'*4} {'-'*4} {'-'*32}")
 
@@ -1906,7 +1904,7 @@ def check_and_publish_propositions(
                 privacy_status="public",
             )
             u["privacyStatus"] = "public"
-            u["published_at"] = datetime.now(timezone.utc).isoformat()
+            u["published_at"] = datetime.now(UTC).isoformat()
             print(f"  [OK] Published: {item['url']}")
           except Exception as e:
             print(f"  [!] Failed publishing {vid}: {e}")
@@ -2285,7 +2283,7 @@ def main(argv: list[str] | None = None) -> None:
 
   base_sched_dt = None
   if args.schedule_start:
-    base_sched_dt = datetime.fromisoformat(args.schedule_start.replace("Z", "+00:00")).astimezone(timezone.utc)
+    base_sched_dt = datetime.fromisoformat(args.schedule_start.replace("Z", "+00:00")).astimezone(UTC)
 
   for idx, pdir in enumerate(prop_dirs):
     pkg_chan, _ = resolve_package_channel_and_token(pdir, explicit_token=args.token, explicit_channel=args.channel)

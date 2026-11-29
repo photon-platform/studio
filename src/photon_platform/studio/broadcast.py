@@ -9,7 +9,7 @@ import subprocess
 import sys
 import urllib.parse
 import urllib.request
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -147,7 +147,7 @@ def record_quota_call(
 
             day_entry.setdefault("events", []).append(
                 {
-                    "ts_utc": datetime.now(timezone.utc).isoformat(),
+                    "ts_utc": datetime.now(UTC).isoformat(),
                     "endpoint": endpoint,
                     "cost": cost,
                     "project": project,
@@ -656,7 +656,7 @@ def schedule_packages(
     dry_run: bool = False,
 ) -> dict[str, Any]:
     """Assign staggered publishAt timestamps (e.g. 1 every 4 hours) across package directories."""
-    start_dt = datetime.fromisoformat(start_iso.replace("Z", "+00:00")).astimezone(timezone.utc)
+    start_dt = datetime.fromisoformat(start_iso.replace("Z", "+00:00")).astimezone(UTC)
     scheduled_items: list[dict[str, Any]] = []
 
     for idx, pdir in enumerate(package_dirs):
@@ -688,7 +688,7 @@ def schedule_packages(
 
     if not dry_run:
         CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-        queue_data: dict[str, Any] = {"updated_at": datetime.now(timezone.utc).isoformat(), "queue": []}
+        queue_data: dict[str, Any] = {"updated_at": datetime.now(UTC).isoformat(), "queue": []}
         if GLOBAL_QUEUE_PATH.exists():
             try:
                 queue_data = json.loads(GLOBAL_QUEUE_PATH.read_text(encoding="utf-8"))

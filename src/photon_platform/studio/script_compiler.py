@@ -9,11 +9,10 @@ directly from `script.scr`.
 from __future__ import annotations
 
 import html
-from pathlib import Path
 import re
-from typing import Any
 import xml.etree.ElementTree as ET
-
+from pathlib import Path
+from typing import Any
 
 EUCLID_SVG_ROOT = Path("/home/phi/PROJECTS/geometor/euclid/resources/heath")
 

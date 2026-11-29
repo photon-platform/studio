@@ -21,9 +21,9 @@ import html
 import json
 import mimetypes
 import os
-from pathlib import Path
 import re
 import subprocess
+from pathlib import Path
 
 CHROME_CANDIDATES = [
     Path("/home/phi/.cache/ms-playwright/chromium-1134/chrome-linux/chrome"),

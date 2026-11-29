@@ -11,14 +11,14 @@ Provides:
 from __future__ import annotations
 
 import html
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import json
-from pathlib import Path
 import re
-from typing import Any
-from urllib.parse import parse_qs, urlparse
 import webbrowser
 import xml.etree.ElementTree as ET
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+from urllib.parse import parse_qs, urlparse
 
 from .script_compiler import (
     load_scenes_or_compile_scr,
@@ -58,7 +58,7 @@ def infer_package_prefix(package_dir: Path) -> str:
     if package_dir.parent.name.startswith("book_"):
         rom = package_dir.parent.name.replace("book_", "").upper()
         return f"{rom}_{package_dir.name}"
-    m_x = re.match(r"^x-(\d+)$", package_dir.name, re.I)
+    m_x = re.match(r"^x-(\d+)$", package_dir.name, re.IGNORECASE)
     if m_x:
         return f"X_{int(m_x.group(1)):05d}"
     return package_dir.name
@@ -109,7 +109,7 @@ def _infer_next_prop(short_code: str, explicit_next: str = "") -> str:
     m = re.match(r"^([IVX]+)\.(\d+)$", short_code.strip())
     if m:
         return f"{m.group(1)}.{int(m.group(2)) + 1}"
-    mx = re.match(r"^X_(\d+)$", short_code.strip(), re.I)
+    mx = re.match(r"^X_(\d+)$", short_code.strip(), re.IGNORECASE)
     if mx:
         return f"X_{int(mx.group(1)) + 1}"
     return "Next Video"
@@ -132,11 +132,11 @@ def get_package_status(package_dir: Path, prefix: str | None = None) -> dict[str
 
     has_wide_override = (
         (wide_scr_path.exists() and bool(wide_scr_path.read_text(encoding="utf-8").strip()))
-        or bool(re.search(r"^\s*(?:say_wide|say_16x9|clause_wide)\s*:|\bonly\s*:\s*(?:wide|16x9)\b", scr_content, re.I | re.M))
+        or bool(re.search(r"^\s*(?:say_wide|say_16x9|clause_wide)\s*:|\bonly\s*:\s*(?:wide|16x9)\b", scr_content, re.IGNORECASE | re.MULTILINE))
     )
     has_short_override = (
         (short_scr_path.exists() and bool(short_scr_path.read_text(encoding="utf-8").strip()))
-        or bool(re.search(r"^\s*(?:say_short|say_9x16|clause_short)\s*:|\bonly\s*:\s*(?:short|9x16)\b", scr_content, re.I | re.M))
+        or bool(re.search(r"^\s*(?:say_short|say_9x16|clause_short)\s*:|\bonly\s*:\s*(?:short|9x16)\b", scr_content, re.IGNORECASE | re.MULTILINE))
     )
 
     wav_path = package_dir / f"{pfx}.wav"
@@ -714,7 +714,7 @@ def _extract_section_scr_blocks(
     out: dict[str, str] = {}
     for sec_id in ordered_sec_ids:
         key = _sanitize_section_id(sec_id)
-        if key in sec_lines_map and sec_lines_map[key]:
+        if sec_lines_map.get(key):
             body = "\n".join(sec_lines_map[key]).strip()
         else:
             s_list = slides_by_sec_16.get(sec_id, [])
@@ -922,7 +922,7 @@ def build_stage_data(package_dir: Path, prefix: str | None = None) -> dict[str, 
 
     first_sc = (scenes_16x9[0].get("subslides") or [scenes_16x9[0]])[0] if scenes_16x9 else {}
     prop_id = first_sc.get("prop_id", "BOOK I • PROP. 1")
-    m = re.search(r"BOOK\s+([IVX]+)\s*•\s*PROP\.\s*(\d+)", prop_id, re.I)
+    m = re.search(r"BOOK\s+([IVX]+)\s*•\s*PROP\.\s*(\d+)", prop_id, re.IGNORECASE)
     if m:
         short_code = f"{m.group(1).upper()}.{m.group(2)}"
     else:
@@ -4614,7 +4614,7 @@ def _extract_pkg_meta(pkg_dir: Path, videos_root: Path) -> dict[str, Any]:
     scenes_f = pkg_dir / "scenes.json"
 
     short_code = pfx.replace("_0", ".").replace("_", ".")
-    m_x = re.match(r"^X_0*(\d+)$", pfx, re.I)
+    m_x = re.match(r"^X_0*(\d+)$", pfx, re.IGNORECASE)
     if m_x:
         short_code = f"X({m_x.group(1)})"
 
@@ -4715,6 +4715,7 @@ def serve_stage(
     """Start the Live Studio Stage Workstation HTTP server with live `script.scr` editing,
     TTS audio regeneration, 1440p + Short MP4 rendering, and multi-project navigation."""
     import time
+
     from .speak import synthesize_script
 
     target_path = Path(target_path).resolve()
@@ -4977,6 +4978,7 @@ def _ensure_stage_master_wav(package_dir: Path, stage_data: dict[str, Any]) -> P
     preserving a backup of the raw spoken track in `<prefix>_spoken.wav` for idempotent re-builds."""
     import shutil
     import wave
+
     from .speak import (
         SAMPLE_RATE,
         load_profile,
@@ -5070,6 +5072,7 @@ def _ensure_segment_audio(
     import hashlib
     import os
     import wave
+
     from .speak import (
         SAMPLE_RATE,
         SINGLE_PAUSE_RE,
@@ -5149,7 +5152,7 @@ def _ensure_segment_audio(
         clean_text = "" if is_sound_only else apply_pronunciations(phrase_no_sfx, pronunciations)
 
         cache_key = (
-            hashlib.sha256(f"{model}|{voice_id}|{style_str}|{clean_text}".encode("utf-8")).hexdigest()[:24]
+            hashlib.sha256(f"{model}|{voice_id}|{style_str}|{clean_text}".encode()).hexdigest()[:24]
             if clean_text
             else ""
         )
@@ -5231,6 +5234,7 @@ def _sync_master_wav_and_manifest_from_segments(
 ) -> tuple[Path, Path]:
     """Assemble `<prefix>.wav` and `<prefix>.json` by concatenating `segments/<NN>_<sec_id>/audio.wav` across all sections."""
     import wave
+
     from .speak import SAMPLE_RATE, load_profile
 
     profile = load_profile()
@@ -5584,10 +5588,11 @@ def render_stage_package(
     2. Only modified/missing sections (or a targeted `--section <id>`) are re-synthesized, re-captured, and re-encoded.
     3. All segment clips (`segments/*/clip_16x9.mp4` and `clip_9x16.mp4`) are assembled via fast `-c:v copy` stream copy into `<prefix>_1080p.mp4` and `<prefix>_short.mp4`.
     """
-    from concurrent.futures import ThreadPoolExecutor
     import shutil
     import subprocess
     import time
+    from concurrent.futures import ThreadPoolExecutor
+
     from .render import ensure_compressed_thumbnail
 
     t0 = time.monotonic()

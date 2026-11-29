@@ -7,7 +7,6 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
-
 from photon_platform.studio import (
     broadcast,
     mcp_server,

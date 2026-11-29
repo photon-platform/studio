@@ -51,9 +51,9 @@ def find_chrome() -> Path:
 
 def clean_caption_text(text: str) -> str:
     """Strip HTML tags and Studio `[bell:...]` / `[style:...]` / `[sfx:...]` / `[voice:...]` cues."""
-    text = re.sub(r"</div\s*>|<br\s*/?>", " ", text, flags=re.I)
+    text = re.sub(r"</div\s*>|<br\s*/?>", " ", text, flags=re.IGNORECASE)
     text = re.sub(r"<[^>]+>", "", text)
-    text = re.sub(r"\[(?:bell|style|sfx|voice):[^\]]+\]", "", text, flags=re.I)
+    text = re.sub(r"\[(?:bell|style|sfx|voice):[^\]]+\]", "", text, flags=re.IGNORECASE)
     return re.sub(r"\s+", " ", text).strip()
 
 
