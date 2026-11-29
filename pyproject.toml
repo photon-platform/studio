@@ -14,6 +14,12 @@ classifiers = [
 ]
 dependencies = []
 
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.6",
+]
+
 [project.scripts]
 studio = "photon_platform.studio.__main__:run"
 studio-mcp = "photon_platform.studio.mcp_server:main"
