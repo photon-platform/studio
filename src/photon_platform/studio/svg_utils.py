@@ -57,13 +57,77 @@ def clean_caption_text(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
+def _resolve_canonical_asset(rel_path: str) -> Path | None:
+    """Locate a canonical Explorer static asset (`css/geometor-svg.css` or `js/geometor-stage.js`)."""
+    try:
+        from geometor.explorer.render import get_static_asset_paths
+
+        assets = get_static_asset_paths()
+        key = "svg_css" if rel_path.endswith("geometor-svg.css") else (
+            "stage_js" if rel_path.endswith("geometor-stage.js") else ""
+        )
+        if key and key in assets and assets[key].is_file():
+            return assets[key]
+    except ImportError:
+        pass
+
+    here = Path(__file__).resolve()
+    candidates = [
+        here.parents[4] / "publish" / "src" / "photon_platform" / "publish" / "themes" / "foundation" / "static" / rel_path,
+        here.parents[5] / "geometor" / "explorer" / "src" / "geometor" / "explorer" / "static" / rel_path,
+    ]
+    for cand in candidates:
+        if cand.is_file():
+            return cand
+    return None
+
+
+def load_canonical_geometor_svg_css() -> str:
+    """Load Explorer's canonical ``geometor-svg.css`` stylesheet text."""
+    path = _resolve_canonical_asset("css/geometor-svg.css")
+    return path.read_text(encoding="utf-8") if path else ""
+
+
+def load_canonical_geometor_stage_js() -> str:
+    """Load Explorer's canonical ``geometor-stage.js`` runtime text."""
+    path = _resolve_canonical_asset("js/geometor-stage.js")
+    return path.read_text(encoding="utf-8") if path else ""
+
+
+def _inject_svg_theme_attr(raw_svg: str, theme: str = "broadcast") -> str:
+    """Stamp ``data-geom-theme`` onto the opening ``<svg ...>`` tag when absent."""
+    def _add_attr(match: re.Match[str]) -> str:
+        tag = match.group(0)
+        if "data-geom-theme=" in tag:
+            return tag
+        return tag[:-1] + f' data-geom-theme="{theme}">'
+
+    return re.sub(r"<svg\b[^>]*>", _add_attr, raw_svg, count=1)
+
+
+def _inject_style_block(raw_svg: str, css: str) -> str:
+    """Append ``css`` into an existing ``<style>`` block, or insert one after ``<svg ...>``."""
+    if "</style>" in raw_svg:
+        return raw_svg.replace("</style>", css + "\n  </style>", 1)
+    return re.sub(
+        r"(<svg\b[^>]*>)",
+        lambda m: f"{m.group(1)}\n  <style>\n{css}\n  </style>",
+        raw_svg,
+        count=1,
+    )
+
+
 def prepare_euclid_dark_svg(svg_path: Path) -> str:
-    """Read an Euclid or GEOMETOR ETC `.svg` and enforce high-contrast dark mode + crisp stroke weights."""
+    """Read an Euclid, Explorer, or GEOMETOR ETC `.svg` and enforce broadcast dark styling."""
     raw = svg_path.read_text(encoding="utf-8")
     raw = re.sub(r"<\?xml[^>]*\?>", "", raw)
+    raw = _inject_svg_theme_attr(raw, "broadcast")
     if "geometor-etc-drawing" in raw:
         raw = re.sub(r"<script\b[^>]*>.*?</script>", "", raw, flags=re.DOTALL | re.IGNORECASE)
         etc_css = """
+    .geometor-stage-toolbar {
+      display: none !important;
+    }
     svg.geometor-etc-drawing {
       width: 100% !important;
       height: 100% !important;
@@ -246,23 +310,34 @@ def prepare_euclid_dark_svg(svg_path: Path) -> str:
       opacity: 0.11 !important;
     }
     """
-        return raw.replace("</style>", etc_css + "\n  </style>", 1)
+        return _inject_style_block(raw, etc_css)
 
     raw = re.sub(
         r":root\s*\{[^}]*\}",
         """:root {
       --geom-fg: #d6cfc5;
       --geom-bg: transparent;
+      --geom-canvas-bg: transparent;
       --geom-point-stroke: #111622;
       --geom-poly-fill: #d6cfc5;
       --geom-accent: #e8b85a;
       --geom-assert: #5ec27e;
+      --geom-coincide: #38bdf8;
     }""",
         raw,
         count=1,
     )
-    extra_css = """
-    .euclid-graphic {
+    canonical_base = ""
+    if "geometor-svg" in raw and "GEOMETOR Canonical Geometric SVG Stylesheet" not in raw:
+        canonical_base = load_canonical_geometor_svg_css() + "\n"
+    extra_css = (
+        canonical_base
+        + """
+    .geometor-stage-toolbar {
+      display: none !important;
+    }
+    .euclid-graphic,
+    .geometor-svg {
       width: 100% !important;
       height: 100% !important;
       background-color: transparent !important;
@@ -363,5 +438,5 @@ def prepare_euclid_dark_svg(svg_path: Path) -> str:
       opacity: 0.11 !important;
     }
   """
-    raw = raw.replace("</style>", extra_css + "\n  </style>", 1)
-    return raw
+    )
+    return _inject_style_block(raw, extra_css)

@@ -1,6 +1,15 @@
 changelog
 =========
 
+0.2.0
+-----
+*2026-11-29*
+
+**changed**
+
+- **Unified ``GeometorStage`` Broadcast Pipeline**: Updated ``stage.py`` and ``svg_utils.py`` to load canonical ``geometor-svg.css`` and ``geometor-stage.js`` (``GeometorStageUtils.ensureTickInfrastructure``), apply ``data-geom-theme="broadcast"`` with toolbar suppression for canonical ``.geometor-svg`` plates, and wire ``slide.coincide_ids`` highlighting in ``STAGE_HTML_TEMPLATE``.
+- **Regression Tests**: Added ``test_studio_uses_canonical_geometor_stage_and_applies_coincide_ids`` in ``tests/test_studio_unification.py``.
+
 0.1.0
 -----
 *2026-11-12*

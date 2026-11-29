@@ -298,3 +298,36 @@ def test_mcp_server_registry_and_dual_framing(tmp_path: Path) -> None:
     )
     assert run_res["ok"] is True
     assert "HOST_OK:alpha,beta" in run_res["stdout_tail"]
+
+
+# ---------------------------------------------------------------------------
+# 7. Unified GeometorStage & Coincide Highlight Integration
+# ---------------------------------------------------------------------------
+
+
+def test_studio_uses_canonical_geometor_stage_and_applies_coincide_ids(tmp_path: Path) -> None:
+    from photon_platform.studio import svg_utils
+
+    css_text = svg_utils.load_canonical_geometor_svg_css()
+    js_text = svg_utils.load_canonical_geometor_stage_js()
+    assert "--geom-fg" in css_text
+    assert "GeometorStageUtils" in js_text
+
+    # Canonical Explorer SVG without an inline <style> gets broadcast theme + toolbar suppression
+    sample_svg = tmp_path / "sample.svg"
+    sample_svg.write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" class="geometor-svg euclid-graphic" viewBox="-2 -2 4 4">'
+        '<g data-layer="graphics" id="graphics"></g>'
+        '<g data-layer="elements" id="elements"></g>'
+        "</svg>",
+        encoding="utf-8",
+    )
+    dark = svg_utils.prepare_euclid_dark_svg(sample_svg)
+    assert 'data-geom-theme="broadcast"' in dark
+    assert ".geometor-stage-toolbar" in dark
+    assert "<style>" in dark
+
+    # Regression check: slide.coincide_ids must be wired in STAGE_HTML_TEMPLATE
+    assert "(slide.coincide_ids || []).forEach(" in stage.STAGE_HTML_TEMPLATE
+    assert "__GEOMETOR_STAGE_JS__" in stage.STAGE_HTML_TEMPLATE
+    assert "GeometorStageUtils.ensureTickInfrastructure" in stage.STAGE_HTML_TEMPLATE

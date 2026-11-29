@@ -28,6 +28,7 @@ from .svg_utils import (
     STEP_KIND_COLORS,
     clean_caption_text,
     find_chrome,
+    load_canonical_geometor_stage_js,
     prepare_euclid_dark_svg,
 )
 
@@ -2614,6 +2615,7 @@ STAGE_HTML_TEMPLATE = r"""<!DOCTYPE html>
     background: rgba(232, 184, 90, 0.14);
   }
 </style>
+__GEOMETOR_STAGE_JS__
 </head>
 <body class="smooth-transitions">
   <div class="director-app">
@@ -2947,59 +2949,61 @@ STAGE_HTML_TEMPLATE = r"""<!DOCTYPE html>
           }
         });
 
-        // 2. Ensure equality tick markers exist in <defs>
-        let defs = svg.querySelector('defs');
-        if (!defs) {
-          defs = document.createElementNS(svgNs, 'defs');
-          svg.insertBefore(defs, svg.firstChild);
-        }
-        if (!defs.querySelector('#geom-tick-1')) {
-          const markerSpecs = [
-            { id: 'geom-tick-1', xs: [0] },
-            { id: 'geom-tick-2', xs: [-1.8, 1.8] },
-            { id: 'geom-tick-3', xs: [-3.2, 0, 3.2] },
-          ];
-          markerSpecs.forEach((spec) => {
-            const m = document.createElementNS(svgNs, 'marker');
-            m.setAttribute('id', spec.id);
-            m.setAttribute('viewBox', '-6 -6 12 12');
-            m.setAttribute('refX', '0');
-            m.setAttribute('refY', '0');
-            m.setAttribute('markerWidth', '12');
-            m.setAttribute('markerHeight', '12');
-            m.setAttribute('markerUnits', 'userSpaceOnUse');
-            m.setAttribute('orient', 'auto');
-            spec.xs.forEach((xVal) => {
-              const ln = document.createElementNS(svgNs, 'line');
-              ln.setAttribute('x1', String(xVal));
-              ln.setAttribute('y1', '-4.5');
-              ln.setAttribute('x2', String(xVal));
-              ln.setAttribute('y2', '4.5');
-              ln.setAttribute('class', 'geom-tick-mark');
-              m.appendChild(ln);
+        // 2. Ensure equality tick markers & 3-vertex midpoint paths via canonical GeometorStageUtils
+        if (window.GeometorStageUtils && typeof window.GeometorStageUtils.ensureTickInfrastructure === 'function') {
+          window.GeometorStageUtils.ensureTickInfrastructure(svg, { markerPrefixes: ['geom'] });
+        } else {
+          let defs = svg.querySelector('defs');
+          if (!defs) {
+            defs = document.createElementNS(svgNs, 'defs');
+            svg.insertBefore(defs, svg.firstChild);
+          }
+          if (!defs.querySelector('#geom-tick-1')) {
+            const markerSpecs = [
+              { id: 'geom-tick-1', xs: [0] },
+              { id: 'geom-tick-2', xs: [-1.8, 1.8] },
+              { id: 'geom-tick-3', xs: [-3.2, 0, 3.2] },
+            ];
+            markerSpecs.forEach((spec) => {
+              const m = document.createElementNS(svgNs, 'marker');
+              m.setAttribute('id', spec.id);
+              m.setAttribute('viewBox', '-6 -6 12 12');
+              m.setAttribute('refX', '0');
+              m.setAttribute('refY', '0');
+              m.setAttribute('markerWidth', '12');
+              m.setAttribute('markerHeight', '12');
+              m.setAttribute('markerUnits', 'userSpaceOnUse');
+              m.setAttribute('orient', 'auto');
+              spec.xs.forEach((xVal) => {
+                const ln = document.createElementNS(svgNs, 'line');
+                ln.setAttribute('x1', String(xVal));
+                ln.setAttribute('y1', '-4.5');
+                ln.setAttribute('x2', String(xVal));
+                ln.setAttribute('y2', '4.5');
+                ln.setAttribute('class', 'geom-tick-mark');
+                m.appendChild(ln);
+              });
+              defs.appendChild(m);
             });
-            defs.appendChild(m);
+          }
+          Array.from(svg.querySelectorAll('line')).forEach((lineEl) => {
+            if (lineEl.closest('defs')) return;
+            const x1 = parseFloat(lineEl.getAttribute('x1') || '0');
+            const y1 = parseFloat(lineEl.getAttribute('y1') || '0');
+            const x2 = parseFloat(lineEl.getAttribute('x2') || '0');
+            const y2 = parseFloat(lineEl.getAttribute('y2') || '0');
+            const mx = (x1 + x2) / 2;
+            const my = (y1 + y2) / 2;
+            const p = document.createElementNS(svgNs, 'path');
+            Array.from(lineEl.attributes).forEach((attr) => {
+              if (!['x1', 'y1', 'x2', 'y2'].includes(attr.name)) {
+                p.setAttribute(attr.name, attr.value);
+              }
+            });
+            p.setAttribute('d', `M ${x1} ${y1} L ${mx} ${my} L ${x2} ${y2}`);
+            lineEl.parentNode.replaceChild(p, lineEl);
           });
         }
-
-        // 3. Convert <line> to 3-point <path> so marker-mid renders equality ticks
-        Array.from(svg.querySelectorAll('line')).forEach((lineEl) => {
-          if (lineEl.closest('defs')) return;
-          const x1 = parseFloat(lineEl.getAttribute('x1') || '0');
-          const y1 = parseFloat(lineEl.getAttribute('y1') || '0');
-          const x2 = parseFloat(lineEl.getAttribute('x2') || '0');
-          const y2 = parseFloat(lineEl.getAttribute('y2') || '0');
-          const mx = (x1 + x2) / 2;
-          const my = (y1 + y2) / 2;
-          const p = document.createElementNS(svgNs, 'path');
-          Array.from(lineEl.attributes).forEach((attr) => {
-            if (!['x1', 'y1', 'x2', 'y2'].includes(attr.name)) {
-              p.setAttribute(attr.name, attr.value);
-            }
-          });
-          p.setAttribute('d', `M ${x1} ${y1} L ${mx} ${my} L ${x2} ${y2}`);
-          lineEl.parentNode.replaceChild(p, lineEl);
-        });
       }
 
       const ALL_COLOR_CLASSES = [
@@ -3008,9 +3012,16 @@ STAGE_HTML_TEMPLATE = r"""<!DOCTYPE html>
         'geom-color-purple', 'geom-color-orchid', 'geom-color-pink', 'geom-color-green', 'geom-color-lime',
       ];
 
-      // 4. Reset classes on all controllable SVG elements
+      // 4. Reset classes & transient coincide rings on all controllable SVG elements
       svg.classList.remove('has-step-highlights');
-      const controllable = svg.querySelectorAll('#elements > *, #graphics > *, #points > *, #labels > *');
+      if (window.GeometorStageUtils && typeof window.GeometorStageUtils.clearCoincideRings === 'function') {
+        window.GeometorStageUtils.clearCoincideRings(svg);
+      } else {
+        svg.querySelectorAll('.geom-coincide-ring').forEach((r) => r.remove());
+      }
+      const controllable = svg.querySelectorAll(
+        '[data-layer="elements"] > *, [data-layer="graphics"] > *, [data-layer="points"] > *, [data-layer="labels"] > *, #elements > *, #graphics > *, #points > *, #labels > *'
+      );
       controllable.forEach((el) => {
         el.classList.remove(
           'geom-step-hidden', 'geom-step-ghost', 'geom-active-any',
@@ -3054,6 +3065,15 @@ STAGE_HTML_TEMPLATE = r"""<!DOCTYPE html>
           el.classList.add('geom-assert-active');
         }
         if (tickCls) el.classList.add(tickCls);
+        if (
+          effCls === 'geom-coincide-active' &&
+          (el.tagName || '').toLowerCase() === 'circle' &&
+          (el.classList.contains('geom-point') || el.classList.contains('point') || el.closest('#points, [data-layer="points"]')) &&
+          window.GeometorStageUtils &&
+          typeof window.GeometorStageUtils.addCoincideRing === 'function'
+        ) {
+          window.GeometorStageUtils.addCoincideRing(el, { coordMode: isEtcDrawing ? 'math' : 'pixel' });
+        }
         anyHighlighted = true;
         const elId = el.getAttribute('id') || el.getAttribute('data-id') || '';
         if (elId) {
@@ -3201,9 +3221,11 @@ STAGE_HTML_TEMPLATE = r"""<!DOCTYPE html>
 
       const activeCls = isEtcDrawing ? 'geom-color-gold' : 'geom-highlight-active';
       const equalCls = isEtcDrawing ? 'geom-color-green' : 'geom-assert-active';
+      const coincideCls = isEtcDrawing ? 'geom-color-blue' : 'geom-coincide-active';
       (slide.active_ids || []).forEach((id) => applyTokenHighlight(id, activeCls, null));
       (slide.equal_ids || []).forEach((id) => applyTokenHighlight(id, equalCls, null));
       (slide.tick_ids || []).forEach((id) => applyTokenHighlight(id, equalCls, 'geom-tick-1'));
+      (slide.coincide_ids || []).forEach((id) => applyTokenHighlight(id, coincideCls, null));
 
       if (anyHighlighted && isEtcDrawing) {
         svg.classList.add('has-step-highlights');
@@ -4564,12 +4586,20 @@ def build_stage_html(
     pfx = stage_data["prefix"]
     target_html = Path(out_html).resolve() if out_html else (package_dir / "stage.html")
 
+    stage_js_raw = load_canonical_geometor_stage_js()
+    stage_js_tag = (
+        f'<script>\n{stage_js_raw.replace("</", "<\\/")}\n</script>'
+        if stage_js_raw
+        else ""
+    )
+
     doc = (
         STAGE_HTML_TEMPLATE.replace("__SHORT_CODE__", html.escape(stage_data["short_code"]))
         .replace("__PREFIX__", html.escape(pfx))
         .replace("__SHORT_TITLE__", html.escape(stage_data["short_title"]))
         .replace("__ENUNCIATION__", html.escape(stage_data["enunciation"]))
         .replace("__STEP_TOTAL__", str(len(stage_data["slides"])))
+        .replace("__GEOMETOR_STAGE_JS__", stage_js_tag)
         .replace("__STAGE_JSON__", json.dumps(stage_data).replace("</", "<\\/"))
     )
     target_html.write_text(doc, encoding="utf-8")
@@ -4750,12 +4780,19 @@ def serve_stage(
             if parsed.path in ("/", "/stage.html"):
                 proj_id, v_root, pkg = self._resolve_project_and_pkg(qs)
                 stage_data = self._attach_media_urls(build_stage_data(pkg), proj_id, v_root, pkg)
+                stage_js_raw = load_canonical_geometor_stage_js()
+                stage_js_tag = (
+                    f'<script>\n{stage_js_raw.replace("</", "<\\/")}\n</script>'
+                    if stage_js_raw
+                    else ""
+                )
                 doc = (
                     STAGE_HTML_TEMPLATE.replace("__SHORT_CODE__", html.escape(stage_data["short_code"]))
                     .replace("__PREFIX__", html.escape(stage_data["prefix"]))
                     .replace("__SHORT_TITLE__", html.escape(stage_data["short_title"]))
                     .replace("__ENUNCIATION__", html.escape(stage_data["enunciation"]))
                     .replace("__STEP_TOTAL__", str(len(stage_data["slides"])))
+                    .replace("__GEOMETOR_STAGE_JS__", stage_js_tag)
                     .replace("__STAGE_JSON__", json.dumps(stage_data).replace("</", "<\\/"))
                 )
                 body = doc.encode("utf-8")
