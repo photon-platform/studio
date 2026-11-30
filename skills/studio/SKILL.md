@@ -5,7 +5,7 @@ description: Unified 3-Phase Media Studio workflow (Creative Scripting -> Produc
 
 # PHOTON Studio (`studio`)
 
-Unified three-phase media production workflow for GEOMETOR, PHOTON Platform, and phi ARCHITECT repositories, powered by `photon-platform/studio` (`~/.local/bin/studio` CLI and `~/.local/bin/studio-mcp` MCP server).
+Unified three-phase media production workflow for GEOMETOR, PHOTON Platform, and phi ARCHITECT repositories, powered by `photon-platform/studio` (`~/.local/bin/studio` CLI).
 
 ## Core Architecture: Canonical Engine vs. Project Overlays
 
