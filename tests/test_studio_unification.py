@@ -330,3 +330,67 @@ def test_studio_uses_canonical_geometor_stage_and_applies_coincide_ids(tmp_path:
     assert "(slide.coincide_ids || []).forEach(" in stage.STAGE_HTML_TEMPLATE
     assert "__GEOMETOR_STAGE_JS__" in stage.STAGE_HTML_TEMPLATE
     assert "GeometorStageUtils.ensureTickInfrastructure" in stage.STAGE_HTML_TEMPLATE
+
+
+# ---------------------------------------------------------------------------
+# 8. Remote NVIDIA GPU Blender 5.2 Cycles QHD Worker (`studio remote`)
+# ---------------------------------------------------------------------------
+
+
+def test_remote_target_parsing_and_proxy_guard(tmp_path: Path) -> None:
+    from photon_platform.studio import remote
+    from photon_platform.studio.__main__ import cli
+
+    fake_key = tmp_path / "id_ed25519_runpod"
+    fake_key.write_text("dummy", encoding="utf-8")
+
+    # Parses pasted Runpod Direct-TCP SSH line and falls back to dedicated Runpod key
+    t_tcp = remote.parse_ssh_target(
+        "ssh root@213.173.102.232 -p 29680 -i ~/.ssh/nonexistent_default_key",
+        ssh_dir=tmp_path,
+    )
+    assert t_tcp.user == "root"
+    assert t_tcp.host == "213.173.102.232"
+    assert t_tcp.port == 29680
+    assert t_tcp.key == fake_key
+    assert t_tcp.is_proxy is False
+
+    # Detects Runpod PTY-only proxy and refuses rsync/direct-TCP ops cleanly
+    t_proxy = remote.parse_ssh_target(
+        "ssh bbllglvv6z7lg3-64410ea4@ssh.runpod.io -i ~/.ssh/id_ed25519",
+        ssh_dir=tmp_path,
+    )
+    assert t_proxy.is_proxy is True
+    with pytest.raises(ValueError, match="SSH over exposed TCP"):
+        remote.build_sync_cmd(t_proxy, tmp_path, ["scripts"])
+    with pytest.raises(ValueError, match="SSH over exposed TCP"):
+        remote.build_ssh_cmd(t_proxy, "nvidia-smi")
+
+    # Sync targets container NVMe (/root/<repo>) with FUSE-safe no-perms/no-owner flags
+    sync_cmd = remote.build_sync_cmd(t_tcp, tmp_path, ["docs/overlays", "scripts"])
+    assert "--no-perms" in sync_cmd
+    assert "--no-owner" in sync_cmd
+    assert "--no-group" in sync_cmd
+    assert sync_cmd[-1].endswith(f":/root/{tmp_path.name}/")
+
+    # Setup script includes Blender 5.2.2, ffmpeg, fonts, and PIL+numpy probe
+    setup_sh = remote.build_setup_script()
+    assert "blender-5.2.2" in setup_sh
+    assert "ffmpeg" in setup_sh
+    assert "fonts-dejavu-core" in setup_sh
+
+    # CLI dry-run smoke check
+    assert cli(["remote", "setup", "root@213.173.102.232:29680", "--dry-run"]) == 0
+    assert (
+        cli(
+            [
+                "remote",
+                "pull",
+                "root@213.173.102.232:29680",
+                "/root/mountangel/videos/out.mp4",
+                str(tmp_path / "out.mp4"),
+                "--dry-run",
+            ]
+        )
+        == 0
+    )

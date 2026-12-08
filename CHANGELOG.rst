@@ -1,6 +1,16 @@
 changelog
 =========
 
+0.3.0
+-----
+*2026-12-07*
+
+**added**
+
+- **Remote NVIDIA GPU Cycles Production (`studio remote`)**: Added ``photon_platform.studio.remote`` and CLI subcommands (``setup``, ``sync``, ``exec``, ``pull``) for Direct-TCP SSH GPU workers (Runpod RTX 4090/5090, Vultr L40S, LAN), with automatic ``ssh.runpod.io`` PTY-only proxy rejection, container local NVMe (``/root/<repo>``) FUSE-safe ``rsync`` flags, one-call Blender 5.2.2 LTS + ``ffmpeg`` + fonts bootstrap, and remote Pod MP4 encoding.
+- **Canonical Skill & Agent Playbook**: Added Phase 2b (Remote NVIDIA GPU Blender Cycles QHD Pipeline) to ``skills/studio/SKILL.md``, ``agents/studio.md``, and ``GEMINI.md`` covering Direct-TCP SSH, OptiX GPU-only tiles, 10-second JPG calibration gates, binary-halving 30 fps slot waves, and compact MP4 pulls.
+- **Regression Tests**: Added ``test_remote_target_parsing_and_proxy_guard`` in ``tests/test_studio_unification.py``.
+
 0.2.0
 -----
 *2026-11-29*

@@ -1,4 +1,4 @@
-"""Zero-dependency CLI for PHOTON Studio (`studio stage|speak|capture|motion|render|verify|archive|broadcast`)."""
+"""Zero-dependency CLI for PHOTON Studio (`studio stage|speak|capture|motion|render|verify|archive|broadcast|remote`)."""
 
 from __future__ import annotations
 
@@ -124,6 +124,40 @@ def cli(argv: list[str] | None = None) -> int:
     p_bsched.add_argument("--dry-run", action="store_true")
 
     bcast_sub.add_parser("upload", help="Run central YouTube Data API v3 uploader (--centers, --props, --topics, --replace, --sync-missing, --publish)")
+
+    # 8. remote (ephemeral NVIDIA GPU Blender 5.2 Cycles QHD worker over Direct-TCP SSH)
+    p_rem = sub.add_parser("remote", help="Bootstrap, sync, render, and pull QHD masters on a remote NVIDIA GPU (Runpod/Vultr/LAN)")
+    rem_sub = p_rem.add_subparsers(dest="remote_cmd", required=True)
+
+    p_rsetup = rem_sub.add_parser("setup", help="Install Blender 5.2.2 LTS, ffmpeg, fonts, and headless libs on a remote GPU Pod")
+    p_rsetup.add_argument("target", help="Direct-TCP SSH target (root@<ip>:<port>, root@<ip>, or pasted 'ssh root@<ip> -p <port>')")
+    p_rsetup.add_argument("-p", "--port", type=int, default=None)
+    p_rsetup.add_argument("-i", "--key", type=Path, default=None)
+    p_rsetup.add_argument("--dry-run", action="store_true")
+
+    p_rsync = rem_sub.add_parser("sync", help="Sync minimal scene/scripts/audio payloads onto remote local NVMe (/root/<repo>)")
+    p_rsync.add_argument("target", help="Direct-TCP SSH target")
+    p_rsync.add_argument("repo_dir", type=Path)
+    p_rsync.add_argument("--paths", nargs="+", default=["docs/overlays", "scripts", "src"], help="Repo-relative paths to sync")
+    p_rsync.add_argument("--remote-dir", default=None, help="Remote destination (defaults to /root/<repo_name>)")
+    p_rsync.add_argument("-p", "--port", type=int, default=None)
+    p_rsync.add_argument("-i", "--key", type=Path, default=None)
+    p_rsync.add_argument("--dry-run", action="store_true")
+
+    p_rexec = rem_sub.add_parser("exec", help="Execute a Blender Cycles render or remote MP4 encode command over Direct-TCP SSH")
+    p_rexec.add_argument("target", help="Direct-TCP SSH target")
+    p_rexec.add_argument("remote_command", help="Command string to run on the remote GPU worker")
+    p_rexec.add_argument("-p", "--port", type=int, default=None)
+    p_rexec.add_argument("-i", "--key", type=Path, default=None)
+    p_rexec.add_argument("--dry-run", action="store_true")
+
+    p_rpull = rem_sub.add_parser("pull", help="Download a finished QHD MP4 master or JPG inspection preview from the remote worker")
+    p_rpull.add_argument("target", help="Direct-TCP SSH target")
+    p_rpull.add_argument("remote_path", help="Absolute path on the remote worker")
+    p_rpull.add_argument("local_path", type=Path, help="Local destination file or directory")
+    p_rpull.add_argument("-p", "--port", type=int, default=None)
+    p_rpull.add_argument("-i", "--key", type=Path, default=None)
+    p_rpull.add_argument("--dry-run", action="store_true")
 
     raw_argv = list(sys.argv[1:] if argv is None else argv)
     if len(raw_argv) >= 2 and raw_argv[0] == "broadcast" and raw_argv[1] == "upload":
@@ -290,6 +324,35 @@ def cli(argv: list[str] | None = None) -> int:
                 )
             )
         return 0
+
+    if args.command == "remote":
+        from .remote import (
+            parse_ssh_target,
+            remote_exec,
+            remote_pull,
+            remote_setup,
+            remote_sync,
+        )
+
+        target = parse_ssh_target(args.target, port=args.port, key=args.key)
+        if args.remote_cmd == "setup":
+            res = remote_setup(target, dry_run=args.dry_run)
+        elif args.remote_cmd == "sync":
+            res = remote_sync(
+                target,
+                args.repo_dir,
+                list(args.paths),
+                remote_dir=args.remote_dir,
+                dry_run=args.dry_run,
+            )
+        elif args.remote_cmd == "exec":
+            res = remote_exec(target, args.remote_command, dry_run=args.dry_run)
+        elif args.remote_cmd == "pull":
+            res = remote_pull(target, args.remote_path, args.local_path, dry_run=args.dry_run)
+        else:
+            res = {"ok": False, "error": f"Unknown remote subcommand: {args.remote_cmd}"}
+        _print_json(res)
+        return 0 if res.get("ok") else 1
 
     return 0
 

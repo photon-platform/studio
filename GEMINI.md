@@ -11,9 +11,9 @@ Unified 3-phase media production, `2560x1440` QHD (VP9-trigger) encoding, 3-tier
 
 - `speak.py` & `script_compiler.py`: Parse `script.scr`/`script.txt` cues (`[bell:...]`, `[sfx:...]`, `[style:...]`, `<pause>`, `[screen:...]`), synthesize narration, emit timing manifests (`.json`, `.srt`, `.vtt`).
 - `stage.py`, `svg_utils.py`, `capture.py`, `motion.py`, `engines/`: Slide/SVG stage compilation, headless Chromium viewport capture, and deterministic 2D/3D animation.
-- `render.py` & `verify.py`: `2560x1440` (`16:9`) and `1080x1920` (`9:16` Shorts) encoding (`30fps` CFR, `-g 90`, `bt709`, 48 kHz AAC) and `ffprobe` verification.
+- `render.py`, `verify.py`, & `remote.py`: `2560x1440` (`16:9`) and `1080x1920` (`9:16` Shorts) encoding (`30fps` CFR, `-g 90`, `bt709`, 48 kHz AAC), `ffprobe` verification, and Direct-TCP remote NVIDIA GPU (Runpod/Vultr) Blender 5.2 Cycles setup, NVMe sync, remote encode, and MP4 pull.
 - `archive.py`, `broadcast.py`, `uploader.py`: Tier-3 scratch purge, Tier-2 Rclone archive sync, YouTube Data API v3 quota ledger, and atomic chunked uploads.
-- `__main__.py` & `mcp_server.py`: `studio` CLI (`speak`, `capture`, `render`, `verify`, `archive`, `broadcast`).
+- `__main__.py` & `mcp_server.py`: `studio` CLI (`speak`, `capture`, `render`, `verify`, `archive`, `broadcast`, `remote`).
 
 ## Verification Gates (Offline Sandbox)
 
